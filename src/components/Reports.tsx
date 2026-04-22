@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { useInventoryStore } from '@/lib/store';
+import { useProducts, useSales, useStockMovements, useSuppliers } from '@/hooks/useFirestore';
 import { Download, FileText, FileSpreadsheet, Package, TrendingUp, AlertTriangle, ShoppingCart } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
@@ -20,7 +20,13 @@ function exportCSV(filename: string, headers: string[], rows: (string | number)[
 }
 
 export default function Reports() {
-  const { products, sales, stockMovements, suppliers } = useInventoryStore();
+  const { data: products, loading: pLoad } = useProducts();
+  const { data: sales, loading: sLoad } = useSales();
+  const { data: stockMovements, loading: mLoad } = useStockMovements();
+  const { data: suppliers, loading: supLoad } = useSuppliers();
+
+  const loading = pLoad || sLoad || mLoad || supLoad;
+
 
   const reportCards = [
     {
@@ -116,6 +122,10 @@ export default function Reports() {
     totalSuppliers: suppliers.length,
     totalMovements: stockMovements.length,
   }), [products, sales, suppliers, stockMovements]);
+
+  if (loading) {
+    return <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading reports data...</p></div>;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>

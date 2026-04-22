@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { useInventoryStore } from '@/lib/store';
+import { useProducts, useSales } from '@/hooks/useFirestore';
 import { TrendingUp, Award, AlertTriangle, Target, DollarSign, BarChart2 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -30,7 +30,11 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function Analytics() {
-  const { products, sales } = useInventoryStore();
+  const { data: products, loading: pLoad } = useProducts();
+  const { data: sales, loading: sLoad } = useSales();
+
+  const loading = pLoad || sLoad;
+
 
   const productProfitData = useMemo(() =>
     [...products]
@@ -84,6 +88,10 @@ export default function Analytics() {
     { label: 'Slow Moving', value: slowMoving.length, sub: 'Overstocked items', color: '#f97316', icon: AlertTriangle },
     { label: 'Dead Stock', value: deadStock.length, sub: 'Out of stock items', color: '#ef4444', icon: AlertTriangle },
   ];
+
+  if (loading) {
+    return <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading analytics data...</p></div>;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>

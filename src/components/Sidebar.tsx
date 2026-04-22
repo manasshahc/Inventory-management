@@ -6,7 +6,7 @@ import {
   Truck, BarChart3, Bell, Settings, ChevronRight,
   Boxes, AlertTriangle, Users, Receipt, X, Menu
 } from 'lucide-react';
-import { useInventoryStore } from '@/lib/store';
+import { useNotifications } from '@/hooks/useFirestore';
 import { useState } from 'react';
 
 interface SidebarProps {
@@ -27,7 +27,7 @@ const navItems = [
 ];
 
 export default function Sidebar({ currentPage, setCurrentPage }: SidebarProps) {
-  const { notifications } = useInventoryStore();
+  const { data: notifications } = useNotifications();
   const unreadCount = notifications.filter(n => !n.read).length;
   const [collapsed, setCollapsed] = useState(false);
 

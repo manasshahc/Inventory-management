@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useInventoryStore, Supplier } from '@/lib/store';
+import { Supplier } from '@/lib/store';
+import { useSuppliers, addSupplierToFirestore, updateSupplierInFirestore, deleteSupplierFromFirestore } from '@/hooks/useFirestore';
 import { Plus, X, Search, Truck, Mail, Phone, MapPin, Edit2, Trash2, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -16,10 +17,19 @@ function SupplierForm({ supplier, onClose, onSubmit }: { supplier?: Supplier; on
     products: supplier?.products || [],
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!form.name || !form.email) { toast.error('Name and email required'); return; }
-    onSubmit(form);
+    
+    setIsSubmitting(true);
+    try {
+      await onSubmit(form);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const f = (label: string, name: string, type = 'text') => (
@@ -44,7 +54,7 @@ function SupplierForm({ supplier, onClose, onSubmit }: { supplier?: Supplier; on
           {f('Address', 'address')}
           <div style={{ display: 'flex', gap: 12, paddingTop: 6 }}>
             <button type="button" onClick={onClose} className="btn-ghost" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn-primary" style={{ flex: 1 }}>{supplier ? 'Update' : 'Add Supplier'}</button>
+            <button type="submit" className="btn-primary" disabled={isSubmitting} style={{ flex: 1, opacity: isSubmitting ? 0.7 : 1 }}>{isSubmitting ? 'Saving...' : supplier ? 'Update' : 'Add Supplier'}</button>
           </div>
         </form>
       </motion.div>
@@ -53,7 +63,7 @@ function SupplierForm({ supplier, onClose, onSubmit }: { supplier?: Supplier; on
 }
 
 export default function Suppliers() {
-  const { suppliers, addSupplier, updateSupplier, deleteSupplier } = useInventoryStore();
+  const { data: suppliers, loading } = useSuppliers();
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editSupplier, setEditSupplier] = useState<Supplier | undefined>();
@@ -63,22 +73,30 @@ export default function Suppliers() {
     [suppliers, search]
   );
 
-  const handleSubmit = (data: any) => {
-    if (editSupplier) {
-      updateSupplier(editSupplier.id, data);
-      toast.success('Supplier updated!');
-    } else {
-      addSupplier(data);
-      toast.success('Supplier added!');
+  const handleSubmit = async (data: any) => {
+    try {
+      if (editSupplier) {
+        await updateSupplierInFirestore(editSupplier.id, data);
+        toast.success('Supplier updated!');
+      } else {
+        await addSupplierToFirestore(data);
+        toast.success('Supplier added!');
+      }
+      setShowForm(false);
+      setEditSupplier(undefined);
+    } catch (err) {
+      toast.error('Failed to save supplier');
     }
-    setShowForm(false);
-    setEditSupplier(undefined);
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Remove supplier "${name}"?`)) {
-      deleteSupplier(id);
-      toast.success('Supplier removed');
+      try {
+        await deleteSupplierFromFirestore(id);
+        toast.success('Supplier removed');
+      } catch (err) {
+        toast.error('Failed to delete supplier');
+      }
     }
   };
 
@@ -96,7 +114,11 @@ export default function Suppliers() {
       </div>
 
       {/* Grid cards */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}>
+          <p>Loading suppliers from database...</p>
+        </div>
+      ) : filtered.length === 0 ? (
         <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}>
           <Truck size={48} style={{ margin: '0 auto 12px', opacity: 0.3, display: 'block' }} />
           <p>No suppliers found</p>

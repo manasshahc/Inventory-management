@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useInventoryStore } from '@/lib/store';
+import { useProducts, useStockMovements, addStockMovementToFirestore, updateProductInFirestore } from '@/hooks/useFirestore';
 import { Plus, TrendingUp, TrendingDown, RotateCcw, AlertOctagon, X, ArrowUpRight, ArrowDownRight, Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format, parseISO } from 'date-fns';
@@ -16,10 +16,12 @@ const MOVEMENT_TYPES = [
 ];
 
 export default function Inventory() {
-  const { products, stockMovements, addStockMovement } = useInventoryStore();
+  const { data: products } = useProducts();
+  const { data: stockMovements, loading } = useStockMovements();
   const [showModal, setShowModal] = useState(false);
   const [typeFilter, setTypeFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState({ productId: '', type: 'stock_in', quantity: 1, note: '' });
 
   const filtered = useMemo(() => {
@@ -30,23 +32,32 @@ export default function Inventory() {
     });
   }, [stockMovements, typeFilter, search]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const product = products.find(p => p.id === form.productId);
     if (!product) { toast.error('Select a product'); return; }
     if (form.quantity <= 0) { toast.error('Quantity must be > 0'); return; }
 
-    addStockMovement({
-      productId: form.productId,
-      productName: product.name,
-      type: form.type as any,
-      quantity: Number(form.quantity),
-      note: form.note,
-      date: new Date().toISOString(),
-    });
-    toast.success('Stock movement recorded!');
-    setShowModal(false);
-    setForm({ productId: '', type: 'stock_in', quantity: 1, note: '' });
+    setIsSubmitting(true);
+    try {
+      await addStockMovementToFirestore({
+        productId: form.productId,
+        productName: product.name,
+        type: form.type as any,
+        quantity: Number(form.quantity),
+        note: form.note,
+        date: new Date().toISOString(),
+      });
+      
+      toast.success('Stock movement recorded!');
+      setShowModal(false);
+      setForm({ productId: '', type: 'stock_in', quantity: 1, note: '' });
+    } catch (err) {
+      toast.error('Failed to record stock movement');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Stock chart data
@@ -126,6 +137,9 @@ export default function Inventory() {
       </div>
 
       {/* Movement history table */}
+      {loading ? (
+        <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading movements from database...</p></div>
+      ) : (
       <div className="table-container">
         <table>
           <thead>
@@ -166,6 +180,7 @@ export default function Inventory() {
           <div style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>No movements recorded yet.</div>
         )}
       </div>
+      )}
 
       {/* Modal */}
       <AnimatePresence>
@@ -214,7 +229,9 @@ export default function Inventory() {
                 </div>
                 <div style={{ display: 'flex', gap: 12, paddingTop: 4 }}>
                   <button type="button" onClick={() => setShowModal(false)} className="btn-ghost" style={{ flex: 1 }}>Cancel</button>
-                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>Record Movement</button>
+                  <button type="submit" className="btn-primary" disabled={isSubmitting} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: isSubmitting ? 0.7 : 1 }}>
+                    {isSubmitting ? 'Recording...' : 'Record Movement'}
+                  </button>
                 </div>
               </form>
             </motion.div>

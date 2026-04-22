@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { useInventoryStore } from '@/lib/store';
+import { useProducts } from '@/hooks/useFirestore';
 import { AlertTriangle, CheckCircle, Clock, Package, Calendar } from 'lucide-react';
 
 type ExpiryStatus = 'expired' | 'critical' | 'warning' | 'safe';
@@ -25,7 +25,8 @@ const statusConfig = {
 };
 
 export default function ExpiryManager() {
-  const { products } = useInventoryStore();
+  const { data: products, loading } = useProducts();
+
 
   const { withExpiry, expired, critical, warning, safe } = useMemo(() => {
     const withExpiry = products.filter(p => p.expiryDate).map(p => ({
@@ -54,6 +55,10 @@ export default function ExpiryManager() {
     { label: 'Warning (≤30d)', count: warning.length, config: statusConfig.warning },
     { label: 'Safe', count: safe.length, config: statusConfig.safe },
   ];
+
+  if (loading) {
+    return <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading expiry data...</p></div>;
+  }
 
   if (withExpiry.length === 0) {
     return (

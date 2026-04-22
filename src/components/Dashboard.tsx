@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, Variants } from 'framer-motion';
-import { useInventoryStore } from '@/lib/store';
+import { useProducts, useSales, useStockMovements, useNotifications } from '@/hooks/useFirestore';
 import { useMemo } from 'react';
 import {
   Package, TrendingUp, AlertTriangle, Calendar,
@@ -55,7 +55,13 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 };
 
 export default function Dashboard() {
-  const { products, sales, stockMovements, notifications } = useInventoryStore();
+  const { data: products, loading: pLoad } = useProducts();
+  const { data: sales, loading: sLoad } = useSales();
+  const { data: stockMovements, loading: mLoad } = useStockMovements();
+  const { data: notifications } = useNotifications();
+
+  const loading = pLoad || sLoad || mLoad;
+
 
   const stats = useMemo(() => {
     const today = new Date();
@@ -163,6 +169,10 @@ export default function Dashboard() {
   const movementLabels: Record<string, string> = {
     stock_in: 'Stock In', stock_out: 'Stock Out', return: 'Return', damaged: 'Damaged'
   };
+
+  if (loading) {
+    return <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading dashboard from database...</p></div>;
+  }
 
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>

@@ -2,15 +2,18 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useInventoryStore, SaleItem } from '@/lib/store';
+import { SaleItem } from '@/lib/store';
+import { useSales, addSaleToFirestore, useProducts } from '@/hooks/useFirestore';
 import { Plus, X, Search, ShoppingCart, Trash2, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format, parseISO } from 'date-fns';
 
 export default function Sales() {
-  const { products, sales, addSale } = useInventoryStore();
+  const { data: products } = useProducts();
+  const { data: sales, loading } = useSales();
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState({ customerName: '', items: [] as SaleItem[], tax: 18, discount: 0 });
   const [selectedProduct, setSelectedProduct] = useState('');
   const [selectedQty, setSelectedQty] = useState(1);
@@ -46,14 +49,23 @@ export default function Sales() {
 
   const removeItem = (idx: number) => setForm(f => ({ ...f, items: f.items.filter((_, i) => i !== idx) }));
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!form.customerName) { toast.error('Enter customer name'); return; }
     if (form.items.length === 0) { toast.error('Add at least one product'); return; }
-    addSale({ ...form, totalAmount: totals.total, profit: totals.profit, date: new Date().toISOString(), status: 'completed' });
-    toast.success('Sale recorded successfully!');
-    setShowModal(false);
-    setForm({ customerName: '', items: [], tax: 18, discount: 0 });
+    
+    setIsSubmitting(true);
+    try {
+      await addSaleToFirestore({ ...form, totalAmount: totals.total, profit: totals.profit, date: new Date().toISOString(), status: 'completed' });
+      toast.success('Sale recorded successfully!');
+      setShowModal(false);
+      setForm({ customerName: '', items: [], tax: 18, discount: 0 });
+    } catch (err) {
+      toast.error('Failed to record sale');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const totalRevenue = sales.reduce((s, sale) => s + sale.totalAmount, 0);
@@ -89,6 +101,11 @@ export default function Sales() {
       </div>
 
       {/* Sales table */}
+      {loading ? (
+        <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}>
+          <p>Loading sales from database...</p>
+        </div>
+      ) : (
       <div className="table-container">
         <table>
           <thead>
@@ -129,6 +146,7 @@ export default function Sales() {
           </div>
         )}
       </div>
+      )}
 
       {/* New Sale Modal */}
       <AnimatePresence>
@@ -216,8 +234,8 @@ export default function Sales() {
 
                 <div style={{ display: 'flex', gap: 12, paddingTop: 4 }}>
                   <button type="button" onClick={() => setShowModal(false)} className="btn-ghost" style={{ flex: 1 }}>Cancel</button>
-                  <button type="submit" className="btn-primary" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                    <FileText size={15} /> Confirm Sale
+                  <button type="submit" className="btn-primary" disabled={isSubmitting} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: isSubmitting ? 0.7 : 1 }}>
+                    <FileText size={15} /> {isSubmitting ? 'Recording...' : 'Confirm Sale'}
                   </button>
                 </div>
               </form>

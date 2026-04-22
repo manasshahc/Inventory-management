@@ -2,7 +2,8 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useInventoryStore, Product } from '@/lib/store';
+import { Product } from '@/lib/store';
+import { useProducts, addProductToFirestore, updateProductInFirestore, deleteProductFromFirestore } from '@/hooks/useFirestore';
 import { Plus, Search, Edit2, Trash2, Eye, Filter, X, ChevronDown, Package } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -36,13 +37,22 @@ function ProductForm({ product, onClose, onSubmit }: ProductFormProps) {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setForm(prev => ({ ...prev, [name]: ['purchasePrice', 'sellingPrice', 'quantity', 'minStockThreshold'].includes(name) ? Number(value) : value }));
+    setForm(prev => ({ ...prev, [name]: ['purchasePrice', 'sellingPrice', 'quantity', 'minStockThreshold'].includes(name) ? (Number(value) || 0) : value }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (!form.name || !form.sku) { toast.error('Name and SKU are required'); return; }
-    onSubmit(form);
+    
+    setIsSubmitting(true);
+    try {
+      await onSubmit(form);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const field = (label: string, name: string, type = 'text', extra?: any) => (
@@ -130,8 +140,8 @@ function ProductForm({ product, onClose, onSubmit }: ProductFormProps) {
 
           <div style={{ display: 'flex', gap: 12, paddingTop: 8 }}>
             <button type="button" onClick={onClose} className="btn-ghost" style={{ flex: 1 }}>Cancel</button>
-            <button type="submit" className="btn-primary" style={{ flex: 1 }}>
-              {product ? 'Update Product' : 'Add Product'}
+            <button type="submit" className="btn-primary" disabled={isSubmitting} style={{ flex: 1, opacity: isSubmitting ? 0.7 : 1 }}>
+              {isSubmitting ? 'Saving...' : product ? 'Update Product' : 'Add Product'}
             </button>
           </div>
         </form>
@@ -218,7 +228,7 @@ function ViewModal({ product, onClose }: { product: Product; onClose: () => void
 }
 
 export default function Products() {
-  const { products, addProduct, updateProduct, deleteProduct } = useInventoryStore();
+  const { data: products, loading } = useProducts();
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [showForm, setShowForm] = useState(false);
@@ -244,22 +254,32 @@ export default function Products() {
       });
   }, [products, search, categoryFilter, sortBy]);
 
-  const handleSubmit = (data: any) => {
-    if (editProduct) {
-      updateProduct(editProduct.id, data);
-      toast.success('Product updated successfully!');
-    } else {
-      addProduct(data);
-      toast.success('Product added successfully!');
+  const handleSubmit = async (data: any) => {
+    try {
+      if (editProduct) {
+        await updateProductInFirestore(editProduct.id, data);
+        toast.success('Product updated successfully!');
+      } else {
+        await addProductToFirestore(data);
+        toast.success('Product added successfully!');
+      }
+      setShowForm(false);
+      setEditProduct(undefined);
+    } catch (error) {
+      toast.error('Failed to save product');
+      console.error(error);
     }
-    setShowForm(false);
-    setEditProduct(undefined);
   };
 
-  const handleDelete = (id: string, name: string) => {
+  const handleDelete = async (id: string, name: string) => {
     if (confirm(`Delete "${name}"? This cannot be undone.`)) {
-      deleteProduct(id);
-      toast.success('Product deleted');
+      try {
+        await deleteProductFromFirestore(id);
+        toast.success('Product deleted');
+      } catch (error) {
+        toast.error('Failed to delete product');
+        console.error(error);
+      }
     }
   };
 
@@ -310,6 +330,11 @@ export default function Products() {
       </motion.div>
 
       {/* Table */}
+      {loading ? (
+        <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}>
+          <p>Loading products from database...</p>
+        </div>
+      ) : (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="table-container">
         <table>
           <thead>
@@ -386,6 +411,7 @@ export default function Products() {
           </div>
         )}
       </motion.div>
+      )}
 
       <AnimatePresence>
         {showForm && <ProductForm product={editProduct} onClose={() => { setShowForm(false); setEditProduct(undefined); }} onSubmit={handleSubmit} />}

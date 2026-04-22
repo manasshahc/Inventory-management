@@ -2,15 +2,19 @@
 
 import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useInventoryStore, PurchaseItem } from '@/lib/store';
-import { Plus, X, Search, Receipt, Trash2 } from 'lucide-react';
+import { PurchaseItem } from '@/lib/store';
+import { usePurchases, useProducts, useSuppliers, addPurchaseToFirestore, updateProductInFirestore } from '@/hooks/useFirestore';
+import { Plus, X, Search, Receipt, Trash2, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format, parseISO } from 'date-fns';
 
 export default function Purchases() {
-  const { products, suppliers, purchases, addPurchase } = useInventoryStore();
+  const { data: products } = useProducts();
+  const { data: suppliers } = useSuppliers();
+  const { data: purchases, loading } = usePurchases();
   const [showModal, setShowModal] = useState(false);
   const [search, setSearch] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [form, setForm] = useState({ supplierId: '', items: [] as PurchaseItem[], status: 'received' as 'received' | 'pending' | 'cancelled' });
   const [selectedProduct, setSelectedProduct] = useState('');
   const [selectedQty, setSelectedQty] = useState(1);
@@ -42,15 +46,25 @@ export default function Purchases() {
 
   const total = form.items.reduce((s, i) => s + i.price * i.quantity, 0);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const supplier = suppliers.find(s => s.id === form.supplierId);
     if (!supplier) { toast.error('Select a supplier'); return; }
     if (form.items.length === 0) { toast.error('Add at least one product'); return; }
-    addPurchase({ supplierId: form.supplierId, supplierName: supplier.name, items: form.items, totalAmount: total, date: new Date().toISOString(), status: form.status });
-    toast.success('Purchase order created!');
-    setShowModal(false);
-    setForm({ supplierId: '', items: [], status: 'received' });
+    
+    setIsSubmitting(true);
+    try {
+      await addPurchaseToFirestore({ supplierId: form.supplierId, supplierName: supplier.name, items: form.items, totalAmount: total, date: new Date().toISOString(), status: form.status });
+      
+      toast.success('Purchase order created!');
+      setShowModal(false);
+      setForm({ supplierId: '', items: [], status: 'received' });
+    } catch (err) {
+      toast.error('Failed to create purchase order');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -82,6 +96,9 @@ export default function Purchases() {
       </div>
 
       {/* Table */}
+      {loading ? (
+        <div style={{ padding: 60, textAlign: 'center', color: '#64748b' }}><p>Loading purchases from database...</p></div>
+      ) : (
       <div className="table-container">
         <table>
           <thead>
@@ -114,6 +131,7 @@ export default function Purchases() {
           </div>
         )}
       </div>
+      )}
 
       {/* Modal */}
       <AnimatePresence>
@@ -177,7 +195,9 @@ export default function Purchases() {
 
                 <div style={{ display: 'flex', gap: 12, paddingTop: 4 }}>
                   <button type="button" onClick={() => setShowModal(false)} className="btn-ghost" style={{ flex: 1 }}>Cancel</button>
-                  <button type="submit" className="btn-primary" style={{ flex: 1 }}>Create Purchase Order</button>
+                  <button type="submit" className="btn-primary" disabled={isSubmitting} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: isSubmitting ? 0.7 : 1 }}>
+                    <FileText size={15} /> {isSubmitting ? 'Creating...' : 'Create Order'}
+                  </button>
                 </div>
               </form>
             </motion.div>

@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, Search, X, CheckCheck, AlertTriangle, TrendingUp, Package, Zap } from 'lucide-react';
-import { useInventoryStore } from '@/lib/store';
+import { useNotifications, updateNotificationInFirestore, deleteNotificationFromFirestore } from '@/hooks/useFirestore';
 import { useState } from 'react';
 import { format, parseISO } from 'date-fns';
 
@@ -32,7 +32,26 @@ const notifIcons: Record<string, React.ReactNode> = {
 };
 
 export default function Topbar({ currentPage, sidebarWidth }: TopbarProps) {
-  const { notifications, markNotificationRead, markAllNotificationsRead, clearNotification } = useInventoryStore();
+  const { data: notifications } = useNotifications();
+  
+  const markNotificationRead = async (id: string) => {
+    try {
+      await updateNotificationInFirestore(id, { read: true });
+    } catch (err) {}
+  };
+
+  const markAllNotificationsRead = async () => {
+    for (const n of notifications) {
+      if (!n.read) await updateNotificationInFirestore(n.id, { read: true });
+    }
+  };
+
+  const clearNotification = async (id: string) => {
+    try {
+      await deleteNotificationFromFirestore(id);
+    } catch (err) {}
+  };
+
   const [showNotifs, setShowNotifs] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const unreadCount = notifications.filter(n => !n.read).length;
